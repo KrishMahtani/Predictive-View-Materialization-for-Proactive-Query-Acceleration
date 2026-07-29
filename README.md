@@ -34,7 +34,7 @@ they ask for it.
 |---|---|
 | `model.py` | `MarkovPredictor` — builds a first-order Markov transition table from historical query sequences and predicts the most likely next query given the current one. |
 | `controller.py` | `AdaptiveController` — the orchestration layer. On each completed query, consults the Markov model and, if confident enough, spins up a background thread to materialize the predicted view. |
-| `db_config.py` | PostgreSQL connection handling (`psycopg2`) and a `run_ddl` helper for executing materialization statements. |
+| `db_config.py` | PostgreSQL connection handling (`psycopg2`). Loads credentials from a local `.env` file via `python-dotenv` — no credentials are hardcoded in source. |
 | `demo.py` | End-to-end simulation comparing a **baseline** run (no materialization) against a **predictive system-on** run, timing query latency on TPC-H queries. |
 | `data_analysis.py` | Generates the latency comparison chart and computes the measured speedup. |
 
@@ -57,31 +57,58 @@ instead of a live 5-table join.
 - **Database:** PostgreSQL, materialized views, TPC-H SF-1 benchmark schema
 - **Prediction:** First-order Markov chain (pure Python, no ML framework dependency)
 - **Concurrency:** Python `threading` for non-blocking background materialization
+- **Configuration:** `python-dotenv` for local credential management
 - **Visualization:** Matplotlib
 
 ## Setup
 
-1. Load the TPC-H SF-1 dataset into a local PostgreSQL database.
-2. Install dependencies:
-   ```bash
-   pip install psycopg2-binary matplotlib numpy
-   ```
-3. Configure your database connection via environment variables (see `db_config.py`):
-   ```bash
-   export DB_HOST=localhost
-   export DB_NAME=tpch_data
-   export DB_USER=postgres
-   export DB_PASSWORD=your_password_here
-   export DB_PORT=5432
-   ```
-4. Run the demo:
-   ```bash
-   python demo.py
-   ```
-5. Regenerate the latency chart:
-   ```bash
-   python data_analysis.py
-   ```
+### 1. Database
+
+Load the TPC-H SF-1 dataset into a local PostgreSQL database. The queries in
+`controller.py` and `demo.py` expect the standard TPC-H tables (`region`, `nation`,
+`customer`, `orders`, `lineitem`, `part`, etc.) to already exist.
+
+### 2. Install dependencies
+
+```bash
+pip install psycopg2-binary python-dotenv matplotlib numpy
+```
+
+### 3. Configure credentials
+
+Create a file named `.env` in the same folder as `db_config.py` (this file is
+git-ignored and should never be committed):
+
+```
+DB_HOST=localhost
+DB_NAME=tpch_data
+DB_USER=postgres
+DB_PASSWORD=your_password_here
+DB_PORT=5432
+```
+
+`db_config.py` loads these automatically via `python-dotenv` — no code changes needed,
+and no credentials live in source control.
+
+### 4. Run the demo
+
+```bash
+python demo.py
+```
+
+This resets any existing materialized views, runs a **baseline** simulation (system
+OFF), then runs the **predictive** simulation (system ON), printing the Markov
+prediction, the background materialization trigger, and per-query timing.
+
+### 5. Regenerate the latency chart (optional)
+
+```bash
+python data_analysis.py
+```
+
+Note: this currently plots hardcoded timing values from a prior benchmark run rather
+than reading `demo.py`'s live output — if your local run produces different numbers,
+update the `baseline_times` / `view_times` lists in this file to match.
 
 ## Known Limitations / Future Work
 
